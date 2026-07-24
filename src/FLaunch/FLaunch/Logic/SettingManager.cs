@@ -1,26 +1,32 @@
 ﻿using System.IO;
-using System.Runtime.Serialization.Formatters.Binary;
+using System.Runtime.Serialization;
+using System.Runtime.Serialization.Json;
 using static FLaunch.Logic.CommonConst;
 
 namespace FLaunch.Logic
 {
     /// <summary>
-    /// Setting ReadWrite
+    /// Setting ReadWrite (JSON)
     /// </summary>
     internal class SettingManager
     {
         /// <summary>
         /// Load
         /// </summary>
-        /// <returns>LoadedSetting</returns>
+        /// <returns>LoadedSetting (null if not found or corrupt)</returns>
         internal AppSettings Load()
         {
-            if (!File.Exists(SettingFileFullPath)) return null;
-            using (var fs = new FileStream(SettingFileFullPath, FileMode.Open, FileAccess.Read))
+            if (!File.Exists(SettingFileFullPath)) { return null; }
+            try
             {
-                var file = new BinaryFormatter().Deserialize(fs);
-                var stg = file as AppSettings;
-                return stg;
+                using (var fs = new FileStream(SettingFileFullPath, FileMode.Open, FileAccess.Read))
+                {
+                    return new DataContractJsonSerializer(typeof(AppSettings)).ReadObject(fs) as AppSettings;
+                }
+            }
+            catch (SerializationException)
+            {
+                return null; //corrupt file -> use default
             }
         }
 
@@ -31,13 +37,11 @@ namespace FLaunch.Logic
         /// <returns>result</returns>
         internal bool Save(AppSettings setting)
         {
-            var ret = false;
             using (var fs = new FileStream(SettingFileFullPath, FileMode.Create, FileAccess.Write))
             {
-                new BinaryFormatter().Serialize(fs, setting);
-                ret = true;
+                new DataContractJsonSerializer(typeof(AppSettings)).WriteObject(fs, setting);
             }
-            return ret;
+            return true;
         }
     }
 }

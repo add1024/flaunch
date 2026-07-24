@@ -1,5 +1,8 @@
 ﻿using FLaunch.Logic;
 using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Reflection;
 using System.Windows.Forms;
 using static FLaunch.Logic.CommonConst;
 using static FLaunch.Logic.CommonUtil;
@@ -159,7 +162,7 @@ namespace FLaunch.Forms
         /// <param name="e">EventArgs</param>
         private void trvShortcut_DoubleClick(object sender, EventArgs e)
         {
-            if (ShortcutUtil.ExecuteOpen(trvShortcut)) { HideWindow(); }
+            if (ExecuteOpenSelected()) { HideWindow(); }
         }
 
         /// <summary>
@@ -179,7 +182,7 @@ namespace FLaunch.Forms
                 all = true;
             }
             else { return; }
-            if (ShortcutUtil.ExecuteOpen(trvShortcut, all)) { HideWindow(); }
+            if (ExecuteOpenSelected(all)) { HideWindow(); }
 
         }
 
@@ -232,9 +235,6 @@ namespace FLaunch.Forms
         private void HideWindow()
         {
             Visible = false;
-            GC.Collect();
-            GC.WaitForPendingFinalizers();
-            GC.Collect();
         }
 
         /// <summary>
@@ -242,7 +242,7 @@ namespace FLaunch.Forms
         /// </summary>
         private void OpenShortcutDir()
         {
-            ShortcutUtil.OpenShortcutDirFromExplorer();
+            ShortcutLauncher.OpenShortcutDirFromExplorer();
         }
 
         /// <summary>
@@ -254,7 +254,7 @@ namespace FLaunch.Forms
             {
                 Cursor.Current = Cursors.WaitCursor;
                 SuspendLayout();
-                ShortcutUtil.CreateTreeViewNodes(trvShortcut, ilsIcon);
+                BuildTreeViewNodes();
                 trvShortcut.ExpandAll();
                 if (trvShortcut.Nodes.Count > 0)
                 {
@@ -266,6 +266,76 @@ namespace FLaunch.Forms
                 ResumeLayout(true);
                 Cursor.Current = Cursors.Default;
             }
+        }
+
+        /// <summary>
+        /// Build TreeView from scanned nodes
+        /// </summary>
+        private void BuildTreeViewNodes()
+        {
+            //init
+            trvShortcut.Nodes.Clear();
+            ilsIcon.Images.Clear();
+            var resourcePath = AppName + ".materials.dir.ico";
+            var dirIconStream = Assembly.GetExecutingAssembly().GetManifestResourceStream(resourcePath);
+            if (dirIconStream != null)
+            {
+                ilsIcon.Images.Add("*dir*", new Icon(dirIconStream));
+            } //ignore resource fail...
+
+            //scan (UI-independent) & bind
+            var nodes = ShortcutScanner.Scan(ShortcutDirFullPath);
+            AddTreeNodes(trvShortcut.Nodes, nodes);
+        }
+
+        /// <summary>
+        /// Add nodes recursively
+        /// </summary>
+        /// <param name="parent">Parent collection</param>
+        /// <param name="items">Scanned nodes</param>
+        private void AddTreeNodes(TreeNodeCollection parent, IReadOnlyList<ShortcutNode> items)
+        {
+            foreach (var item in items)
+            {
+                var treeNode = new TreeNode(item.Name) { Tag = item };
+                parent.Add(treeNode);
+                if (item.IsDirectory)
+                {
+                    AddTreeNodes(treeNode.Nodes, item.Children);
+                }
+                else
+                {
+                    var icon = Icon.ExtractAssociatedIcon(item.ShortcutPath);
+                    if (icon != null)
+                    {
+                        ilsIcon.Images.Add(item.ShortcutPath, icon);
+                        var index = ilsIcon.Images.Count - 1;
+                        treeNode.ImageIndex = index;
+                        treeNode.SelectedImageIndex = index;
+                    }
+                }
+            }
+        }
+
+        /// <summary>
+        /// Open selected shortcut(s)
+        /// </summary>
+        /// <param name="openAll">Open all shortcuts in selected directory (1 layer only)</param>
+        /// <returns>true if any launched</returns>
+        private bool ExecuteOpenSelected(bool openAll = false)
+        {
+            var item = trvShortcut.SelectedNode?.Tag as ShortcutNode;
+            if (item == null) { return false; }
+
+            if (!openAll && !item.IsDirectory)
+            {
+                return ShortcutLauncher.Open(item.ShortcutPath);
+            }
+            if (openAll && item.IsDirectory)
+            {
+                return ShortcutLauncher.OpenChildren(item);
+            }
+            return false;
         }
 
         /// <summary>

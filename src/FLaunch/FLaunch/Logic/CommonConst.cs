@@ -22,7 +22,7 @@ namespace FLaunch.Logic
         /// <summary>
         /// Setting filename
         /// </summary>
-        private const string SettingFileName = "setting";
+        private const string SettingFileName = "setting.json";
 
         /// <summary>
         /// StartUpDir
